@@ -1,4 +1,4 @@
-# Felomenau Store 🎸 — Android V1.3
+# Felomenau Store 🎸 — Android V1.3.2
 
 Projeto Android offline para **tablets e celulares**, com banco **SQLite nativo**, WebView local e interface rock. Nenhuma API, conta, servidor, assinatura ou conexão com a internet é necessária para usar o aplicativo. O logo provisório será substituído quando a marca oficial for enviada.
 
@@ -10,7 +10,7 @@ Projeto Android offline para **tablets e celulares**, com banco **SQLite nativo*
 - **Produtos de várias categorias:** camisetas, anéis, bandanas, bonés, pulseiras, colares, chaveiros, patches, acessórios ou categoria personalizada. Cada produto tem foto, custo, preço, SKU, gênero, coleção e observações. Pode ser arquivado como “fora de linha”.
 - **Variações livres por item:** tamanhos de camisa (P/M/G etc.), numeração de anel (16/18/20), único, personalizados, cada um com seu estoque e mínimo configuráveis.
 - **Catálogo:** busca por nome, SKU ou coleção; filtros combinados de categoria, tamanho, disponibilidade e fora de linha; ordenação A-Z, mais vendidos e menos vendidos.
-- **Estoque:** entrada, correção, motivo/observação, saldos independentes por variação e alerta de estoque mínimo.
+- **Estoque:** saldo inicial e atual editáveis por variação, estoque mínimo separado, total no catálogo e na edição, entrada, retirada ou ajuste para um saldo definido. Alterações reais geram movimentações no histórico; mínimo e saldo não são confundidos.
 - **Histórico e relatórios:** vendas com pagamento, itens, preços históricos, custo histórico e sobra; estorno de venda com devolução ao estoque; indicadores, mais vendidos e relatório por forma de pagamento.
 - **Backups:** JSON exporta produtos, fotos, variações, vendas e movimentações; restauração de backups das versões 1.0–1.3; exportação de vendas CSV.
 - **UX rock:** interface preta/grafite/laranja com sidebar em tablet, navegação inferior em celular e controles maiores para toque. Funciona totalmente offline.
@@ -53,7 +53,7 @@ node tests/sales-order.test.js
 node tests/checkout.test.js
 ```
 
-Os testes cobrem buscas, variações customizadas, categorias, filtros, mais/menos vendidos, itens esgotados, carrinho, revisão e validação de estoque/pagamento.
+Os testes cobrem buscas, variações customizadas, categorias, filtros, mais/menos vendidos, itens esgotados, carrinho, revisão, saldo inicial e atualização de estoque no catálogo e nos formulários.
 
 ## Arquivos
 
@@ -65,4 +65,4 @@ Os testes cobrem buscas, variações customizadas, categorias, filtros, mais/men
 
 ## Limitações atuais
 
-O projeto foi testado logicamente em Node e com uma simulação de interface em Chromium nas resoluções de tablet/celular. **O APK não pode ser gerado neste contêiner sem o Android SDK e as dependências de build (rede externa indisponível).** Até conseguir rodar o workflow no GitHub ou Android Studio, o instalador não estará disponível. A V1.3 não possui operação de cobrança Pix real, sincronização entre tablets nem emissão de nota fiscal.
+O projeto foi testado logicamente em Node e com uma simulação de interface em Chromium nas resoluções de tablet/celular. A V1.3.2 também foi compilada diretamente com as ferramentas do Android SDK e teve sua assinatura verificada. A execução nativa em um aparelho precisa ser validada. A V1.3 não possui operação de cobrança Pix real, sincronização entre tablets nem emissão de nota fiscal.

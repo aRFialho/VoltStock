@@ -184,13 +184,27 @@ public class MainActivity extends Activity {
                 for(int i=0;i<sizes.length();i++) {
                     JSONObject s=sizes.getJSONObject(i); String size=str(s,"size").toUpperCase(Locale.ROOT);
                     require(!size.isEmpty() && seen.add(size),"Tamanhos vazios ou repetidos");
-                    int min=Math.max(0,s.optInt("min_qty",2));
-                    ContentValues v=new ContentValues();v.put("min_qty",min);
-                    int updated=d.update("variants",v,"product_id=? AND size=?",new String[]{""+id,size});
-                    if(updated==0) { v.put("product_id",id);v.put("size",size);v.put("qty",0);d.insertOrThrow("variants",null,v); }
+                    int min=s.has("min_qty")?stockNumber(s,"min_qty"):2;
+                    long variantId=0;
+                    int previousQty=0;
+                    try(Cursor c=d.rawQuery("SELECT id,qty FROM variants WHERE product_id=? AND size=?",new String[]{""+id,size})) {
+                        if(c.moveToFirst()) { variantId=c.getLong(0); previousQty=c.getInt(1); }
+                    }
+                    boolean existing=variantId>0;
+                    int qty=s.has("qty")?stockNumber(s,"qty"):previousQty;
+                    ContentValues v=new ContentValues();v.put("min_qty",min);v.put("qty",qty);
+                    if(existing) d.update("variants",v,"id=?",new String[]{""+variantId});
+                    else { v.put("product_id",id);v.put("size",size);variantId=d.insertOrThrow("variants",null,v); }
+                    int delta=qty-previousQty;
+                    if(delta!=0) movement(d,variantId,delta,existing?"AJUSTE":"ENTRADA",existing?"Saldo atualizado na edição do produto":"Estoque inicial do produto",0);
                 }
                 d.setTransactionSuccessful();
             } finally { d.endTransaction(); }
+        }
+        private int stockNumber(JSONObject j,String key) {
+            double n=j.optDouble(key,Double.NaN);
+            require(Double.isFinite(n)&&n>=0&&n<=Integer.MAX_VALUE&&n==Math.floor(n),"Informe uma quantidade inteira válida");
+            return (int)n;
         }
         synchronized void changeStock(JSONObject j) {
             long id=j.optLong("variant_id",0); int delta=j.optInt("delta",0); String notes=str(j,"notes");
@@ -198,7 +212,7 @@ public class MainActivity extends Activity {
             SQLiteDatabase d=getWritableDatabase(); d.beginTransaction();
             try {
                 int count=0;try(Cursor c=d.rawQuery("SELECT qty FROM variants WHERE id=?",new String[]{""+id})) { require(c.moveToFirst(),"Tamanho não encontrado");count=c.getInt(0); }
-                require(count+delta>=0,"Estoque insuficiente");
+                require((long)count+delta>=0 && (long)count+delta<=Integer.MAX_VALUE,"Estoque insuficiente ou saldo inválido");
                 d.execSQL("UPDATE variants SET qty=qty+? WHERE id=?",new Object[]{delta,id});
                 movement(d,id,delta,delta>0?"ENTRADA":"AJUSTE",notes,0);
                 d.setTransactionSuccessful();
