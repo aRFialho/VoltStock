@@ -7,6 +7,9 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 import android.content.ContentValues;
+import android.content.ContentProvider;
+import android.os.ParcelFileDescriptor;
+import android.provider.MediaStore;
 import android.webkit.*;
 import android.net.Uri;
 import android.util.Base64;
@@ -20,7 +23,7 @@ import java.io.*;
 import java.util.*;
 
 public class MainActivity extends Activity {
-    private static final int PHOTO = 100, BACKUP = 101, RESTORE = 102, CSV = 103;
+    private static final int PHOTO = 100, BACKUP = 101, RESTORE = 102, CSV = 103, CAMERA = 104;
     private WebView web;
     private Store store;
     private String pendingExport;
@@ -62,6 +65,16 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void cancelSale(long id) { try { store.cancelSale(id); send("updated", "null"); } catch(Exception e) { notifyError(e); } }
         @JavascriptInterface public void archive(long id, boolean archive) { try { store.archive(id, archive); send("updated", "null"); } catch(Exception e) { notifyError(e); } }
         @JavascriptInterface public void pickPhoto() { ui.post(() -> { Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT); i.setType("image/*"); i.addCategory(Intent.CATEGORY_OPENABLE); startActivityForResult(i, PHOTO); }); }
+        @JavascriptInterface public void takePhoto() { ui.post(() -> {
+            try {
+                Intent camera = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+                Uri output = Uri.parse("content://" + getPackageName() + ".photos/camera.jpg");
+                camera.putExtra(MediaStore.EXTRA_OUTPUT, output);
+                camera.setClipData(android.content.ClipData.newRawUri("foto", output));
+                camera.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivityForResult(camera, CAMERA);
+            } catch (Exception e) { notifyError(new Exception("Não foi possível abrir a câmera")); }
+        }); }
         @JavascriptInterface public void backup() { try { pendingExport = store.exportAll().toString(2); pendingMime="application/json"; createDocument("felomenau-backup.json", BACKUP, pendingMime); } catch(Exception e) { notifyError(e); } }
         @JavascriptInterface public void csv() { try { pendingExport=store.salesCsv(); pendingMime="text/csv"; createDocument("felomenau-vendas.csv",CSV,pendingMime); } catch(Exception e) { notifyError(e); } }
         @JavascriptInterface public void restore() { ui.post(() -> { Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT); i.setType("application/json"); i.addCategory(Intent.CATEGORY_OPENABLE); startActivityForResult(i,RESTORE); }); }
@@ -69,13 +82,27 @@ public class MainActivity extends Activity {
     private void createDocument(String filename, int request, String mime) { ui.post(() -> { Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT); i.setType(mime); i.addCategory(Intent.CATEGORY_OPENABLE); i.putExtra(Intent.EXTRA_TITLE,filename); startActivityForResult(i,request); }); }
     @Override protected void onActivityResult(int code,int result,Intent data) {
         super.onActivityResult(code,result,data);
-        if(result!=RESULT_OK || data==null || data.getData()==null) return;
-        Uri uri=data.getData();
+        if(result!=RESULT_OK) { if(code==CAMERA) new File(getCacheDir(), "camera.jpg").delete(); return; }
+        Uri uri=code==CAMERA ? Uri.parse("content://" + getPackageName() + ".photos/camera.jpg") : (data==null ? null : data.getData());
+        if(uri==null) return;
         try {
-            if(code==PHOTO) {
+            if(code==PHOTO || code==CAMERA) {
+                BitmapFactory.Options options=new BitmapFactory.Options(); options.inJustDecodeBounds=true;
+                try(InputStream bounds=getContentResolver().openInputStream(uri)) { BitmapFactory.decodeStream(bounds,null,options); }
+                options.inSampleSize=1;
+                while(Math.max(options.outWidth,options.outHeight)/options.inSampleSize>2048) options.inSampleSize*=2;
+                options.inJustDecodeBounds=false;
                 try(InputStream stream=getContentResolver().openInputStream(uri)) {
-                    Bitmap img=BitmapFactory.decodeStream(stream);
+                    Bitmap img=BitmapFactory.decodeStream(stream,null,options);
                     if(img==null) throw new Exception("Não foi possível abrir a foto");
+                    int rotation=0;
+                    try(InputStream exifStream=getContentResolver().openInputStream(uri)) {
+                        int orientation=new ExifInterface(exifStream).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
+                        if(orientation==ExifInterface.ORIENTATION_ROTATE_90) rotation=90;
+                        else if(orientation==ExifInterface.ORIENTATION_ROTATE_180) rotation=180;
+                        else if(orientation==ExifInterface.ORIENTATION_ROTATE_270) rotation=270;
+                    } catch(Exception ignored) { }
+                    if(rotation!=0) { Matrix matrix=new Matrix(); matrix.postRotate(rotation); img=Bitmap.createBitmap(img,0,0,img.getWidth(),img.getHeight(),matrix,true); }
                     int width=img.getWidth(),height=img.getHeight();
                     float scale=Math.min(1f,1024f/Math.max(width,height));
                     if(scale<1f) img=Bitmap.createScaledBitmap(img,Math.max(1,(int)(width*scale)),Math.max(1,(int)(height*scale)),true);
@@ -91,6 +118,19 @@ public class MainActivity extends Activity {
                 store.restore(new JSONObject(out.toString("UTF-8"))); send("updated","null"); send("message",JSONObject.quote("Backup restaurado"));
             }
         } catch(Exception e) { notifyError(e); }
+        finally { if(code==CAMERA) new File(getCacheDir(), "camera.jpg").delete(); }
+    }
+    public static class PhotoProvider extends ContentProvider {
+        @Override public boolean onCreate() { return true; }
+        @Override public String getType(Uri uri) { return "image/jpeg"; }
+        @Override public ParcelFileDescriptor openFile(Uri uri,String mode) throws FileNotFoundException {
+            if(!"/camera.jpg".equals(uri.getPath())) throw new FileNotFoundException();
+            return ParcelFileDescriptor.open(new File(getContext().getCacheDir(),"camera.jpg"), ParcelFileDescriptor.parseMode(mode));
+        }
+        @Override public Cursor query(Uri uri,String[] projection,String selection,String[] args,String sort) { return null; }
+        @Override public Uri insert(Uri uri,ContentValues values) { throw new UnsupportedOperationException(); }
+        @Override public int delete(Uri uri,String selection,String[] args) { throw new UnsupportedOperationException(); }
+        @Override public int update(Uri uri,ContentValues values,String selection,String[] args) { throw new UnsupportedOperationException(); }
     }
     class Store extends SQLiteOpenHelper {
         Store() { super(MainActivity.this,"felomenau.db",null,2); }
