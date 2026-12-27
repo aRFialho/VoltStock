@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.os.Bundle;
 import android.content.Intent;
 import android.database.Cursor;
+import android.database.MatrixCursor;
+import android.provider.OpenableColumns;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 import android.content.ContentValues;
@@ -75,6 +77,34 @@ public class MainActivity extends Activity {
                 startActivityForResult(camera, CAMERA);
             } catch (Exception e) { notifyError(new Exception("Não foi possível abrir a câmera")); }
         }); }
+        @JavascriptInterface public void shareCatalog(String image) {
+            try {
+                String prefix="data:image/jpeg;base64,";
+                if(image==null||!image.startsWith(prefix)||image.length()>16_000_000) throw new IOException("Imagem do catálogo inválida ou muito grande");
+                byte[] bytes=Base64.decode(image.substring(prefix.length()),Base64.DEFAULT);
+                BitmapFactory.Options bounds=new BitmapFactory.Options();bounds.inJustDecodeBounds=true;
+                BitmapFactory.decodeByteArray(bytes,0,bytes.length,bounds);
+                if(!"image/jpeg".equals(bounds.outMimeType)||bounds.outWidth<1||bounds.outHeight<1||(long)bounds.outWidth*bounds.outHeight>15_000_000L) throw new IOException("Formato de imagem inválido");
+                File cache=new File(getCacheDir(),"catalog-shares");
+                if(!cache.isDirectory()&&!cache.mkdirs()) throw new IOException("Não foi possível preparar a imagem");
+                File[] previous=cache.listFiles();
+                if(previous!=null) for(File f:previous) if(System.currentTimeMillis()-f.lastModified()>86400000L) f.delete();
+                String filename="felomenau-"+UUID.randomUUID().toString()+".jpg";
+                File file=new File(cache,filename);
+                try(OutputStream out=new FileOutputStream(file)) { out.write(bytes); }
+                Uri uri=Uri.parse("content://"+getPackageName()+".photos/share/"+filename);
+                ui.post(() -> {
+                    try {
+                        Intent share=new Intent(Intent.ACTION_SEND);share.setType("image/jpeg");
+                        share.putExtra(Intent.EXTRA_STREAM,uri);
+                        share.setClipData(android.content.ClipData.newRawUri("Catálogo Felomenau Store",uri));
+                        share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        Intent chooser=Intent.createChooser(share,"Compartilhar catálogo");chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        startActivity(chooser);
+                    } catch(Exception e) {notifyError(new IOException("Não foi possível abrir os aplicativos de compartilhamento"));}
+                });
+            } catch(Exception e) {notifyError(e);}
+        }
         @JavascriptInterface public void backup() { try { pendingExport = store.exportAll().toString(2); pendingMime="application/json"; createDocument("felomenau-backup.json", BACKUP, pendingMime); } catch(Exception e) { notifyError(e); } }
         @JavascriptInterface public void csv() { try { pendingExport=store.salesCsv(); pendingMime="text/csv"; createDocument("felomenau-vendas.csv",CSV,pendingMime); } catch(Exception e) { notifyError(e); } }
         @JavascriptInterface public void restore() { ui.post(() -> { Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT); i.setType("application/json"); i.addCategory(Intent.CATEGORY_OPENABLE); startActivityForResult(i,RESTORE); }); }
@@ -123,11 +153,31 @@ public class MainActivity extends Activity {
     public static class PhotoProvider extends ContentProvider {
         @Override public boolean onCreate() { return true; }
         @Override public String getType(Uri uri) { return "image/jpeg"; }
-        @Override public ParcelFileDescriptor openFile(Uri uri,String mode) throws FileNotFoundException {
-            if(!"/camera.jpg".equals(uri.getPath())) throw new FileNotFoundException();
-            return ParcelFileDescriptor.open(new File(getContext().getCacheDir(),"camera.jpg"), ParcelFileDescriptor.parseMode(mode));
+        private File sharedFile(Uri uri) throws FileNotFoundException {
+            String path=uri.getPath();
+            if(path==null||!path.matches("/share/felomenau-[a-f0-9-]{36}\\.jpg")) throw new FileNotFoundException();
+            File file=new File(new File(getContext().getCacheDir(),"catalog-shares"),uri.getLastPathSegment());
+            if(!file.isFile()) throw new FileNotFoundException();
+            return file;
         }
-        @Override public Cursor query(Uri uri,String[] projection,String selection,String[] args,String sort) { return null; }
+        @Override public ParcelFileDescriptor openFile(Uri uri,String mode) throws FileNotFoundException {
+            if("/camera.jpg".equals(uri.getPath())) return ParcelFileDescriptor.open(new File(getContext().getCacheDir(),"camera.jpg"), ParcelFileDescriptor.parseMode(mode));
+            if(!"r".equals(mode)) throw new FileNotFoundException("Somente leitura");
+            return ParcelFileDescriptor.open(sharedFile(uri),ParcelFileDescriptor.MODE_READ_ONLY);
+        }
+        @Override public Cursor query(Uri uri,String[] projection,String selection,String[] args,String sort) {
+            try {
+                boolean camera="/camera.jpg".equals(uri.getPath());
+                File file=camera?new File(getContext().getCacheDir(),"camera.jpg"):sharedFile(uri);
+                String[] columns=projection==null?new String[]{OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE}:projection;
+                MatrixCursor result=new MatrixCursor(columns);Object[] row=new Object[columns.length];
+                for(int i=0;i<columns.length;i++) {
+                    if(OpenableColumns.DISPLAY_NAME.equals(columns[i])) row[i]=camera?"camera.jpg":"Felomenau-Catalogo.jpg";
+                    else if(OpenableColumns.SIZE.equals(columns[i])) row[i]=file.length();
+                }
+                result.addRow(row);return result;
+            } catch(FileNotFoundException e) {return null;}
+        }
         @Override public Uri insert(Uri uri,ContentValues values) { throw new UnsupportedOperationException(); }
         @Override public int delete(Uri uri,String selection,String[] args) { throw new UnsupportedOperationException(); }
         @Override public int update(Uri uri,ContentValues values,String selection,String[] args) { throw new UnsupportedOperationException(); }

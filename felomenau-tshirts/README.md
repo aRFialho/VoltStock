@@ -1,4 +1,4 @@
-# Felomenau Store 🎸 — Android V1.3.2
+# Felomenau Store 🎸 — Android V1.3.3
 
 Projeto Android offline para **tablets e celulares**, com banco **SQLite nativo**, WebView local e interface rock. Nenhuma API, conta, servidor, assinatura ou conexão com a internet é necessária para usar o aplicativo. O logo provisório será substituído quando a marca oficial for enviada.
 
@@ -10,6 +10,7 @@ Projeto Android offline para **tablets e celulares**, com banco **SQLite nativo*
 - **Produtos de várias categorias:** camisetas, anéis, bandanas, bonés, pulseiras, colares, chaveiros, patches, acessórios ou categoria personalizada. Cada produto tem foto, custo, preço, SKU, gênero, coleção e observações. Pode ser arquivado como “fora de linha”.
 - **Variações livres por item:** tamanhos de camisa (P/M/G etc.), numeração de anel (16/18/20), único, personalizados, cada um com seu estoque e mínimo configuráveis.
 - **Catálogo:** busca por nome, SKU ou coleção; filtros combinados de categoria, tamanho, disponibilidade e fora de linha; ordenação A-Z, mais vendidos e menos vendidos.
+- **Compartilhamento:** selecione até 12 camisetas disponíveis no catálogo, ajuste os tamanhos divulgados, gere uma imagem JPEG com nomes e fotos e envie pelo compartilhamento do Android (WhatsApp ou WhatsApp Business).
 - **Estoque:** saldo inicial e atual editáveis por variação, estoque mínimo separado, total no catálogo e na edição, entrada, retirada ou ajuste para um saldo definido. Alterações reais geram movimentações no histórico; mínimo e saldo não são confundidos.
 - **Histórico e relatórios:** vendas com pagamento, itens, preços históricos, custo histórico e sobra; estorno de venda com devolução ao estoque; indicadores, mais vendidos e relatório por forma de pagamento.
 - **Backups:** JSON exporta produtos, fotos, variações, vendas e movimentações; restauração de backups das versões 1.0–1.3; exportação de vendas CSV.
@@ -65,4 +66,4 @@ Os testes cobrem buscas, variações customizadas, categorias, filtros, mais/men
 
 ## Limitações atuais
 
-O projeto foi testado logicamente em Node e com uma simulação de interface em Chromium nas resoluções de tablet/celular. A V1.3.2 também foi compilada diretamente com as ferramentas do Android SDK e teve sua assinatura verificada. A execução nativa em um aparelho precisa ser validada. A V1.3 não possui operação de cobrança Pix real, sincronização entre tablets nem emissão de nota fiscal.
+O projeto foi testado logicamente em Node e com uma simulação de interface em Chromium nas resoluções de tablet/celular. A V1.3.3 também foi compilada diretamente com as ferramentas do Android SDK e teve sua assinatura verificada. A execução nativa em um aparelho precisa ser validada. A V1.3 não possui operação de cobrança Pix real, sincronização entre tablets nem emissão de nota fiscal.
