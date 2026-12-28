@@ -1,4 +1,4 @@
-# Felomenau Store 🎸 — Android V1.3.5
+# Felomenau Store 🎸 — Android V1.3.6
 
 Projeto Android offline para **tablets e celulares**, com banco **SQLite nativo**, WebView local e interface rock. Nenhuma API, conta, servidor, assinatura ou conexão com a internet é necessária para usar o aplicativo. O logo provisório será substituído quando a marca oficial for enviada.
 
@@ -13,6 +13,7 @@ Projeto Android offline para **tablets e celulares**, com banco **SQLite nativo*
 - **Compartilhamento:** selecione até 12 camisetas disponíveis no catálogo, ajuste os tamanhos divulgados, gere uma imagem JPEG individual por camiseta com foto, nome e tamanhos em estoque e envie pelo compartilhamento do Android (WhatsApp ou WhatsApp Business).
 - **Estoque:** saldo inicial e atual editáveis por variação, estoque mínimo separado, total no catálogo e na edição, entrada, retirada ou ajuste para um saldo definido. Alterações reais geram movimentações no histórico; mínimo e saldo não são confundidos.
 - **Clientes e histórico:** nome do cliente na venda e nos cartões, busca por cliente ou produto/estampa/SKU/tamanho, filtros de situação e acesso direto a Vendas pelo catálogo de cada produto. Registros antigos sem nome aparecem como Cliente não identificado. O nome é opcional e há atalho Cliente balcão.
+- **Adicionar outros itens à venda existente:** abra Vendas → Editar venda → Adicionar outro produto. O seletor independente permite procurar por nome, SKU, categoria ou tamanho, escolher um produto diferente, sua quantidade e preço e continuar incluindo outros. A tela de edição mantém todos os itens originais e marca novas variações com “Novo item”.
 - **Edição completa de vendas:** abra Vendas → Editar; altere produtos, tamanhos, quantidades, preços, cliente, data, horário, desconto, acréscimo, taxa, pagamento e observações. O total final também é editável diretamente; a diferença para o subtotal vira desconto ou acréscimo. A edição preserva o identificador, recalcula os totais e aplica apenas a diferença no estoque em uma transação SQLite. O custo histórico da variação já vendida é preservado; novas variações usam seu custo atual. Vendas canceladas não são editáveis.
 - **Histórico e relatórios:** vendas com pagamento, itens, preços históricos, custo histórico e sobra; estorno de venda com devolução ao estoque; indicadores, mais vendidos e relatório por forma de pagamento.
 - **Backups:** JSON exporta produtos, fotos, variações, vendas e movimentações; restauração de backups das versões de esquema 1–3; exportação de vendas CSV.
@@ -58,6 +59,7 @@ node tests/stock.test.js
 node tests/share-catalog.test.js
 node tests/sale-edit.test.js
 node tests/customer-history.test.js
+node tests/add-to-existing-sale.test.js
 python3 tests/schema-migration.test.py
 ```
 
