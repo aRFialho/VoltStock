@@ -184,17 +184,21 @@ public class MainActivity extends Activity {
         @Override public int update(Uri uri,ContentValues values,String selection,String[] args) { throw new UnsupportedOperationException(); }
     }
     class Store extends SQLiteOpenHelper {
-        Store() { super(MainActivity.this,"felomenau.db",null,2); }
+        Store() { super(MainActivity.this,"felomenau.db",null,3); }
         @Override public void onCreate(SQLiteDatabase d) {
             d.execSQL("CREATE TABLE products(id INTEGER PRIMARY KEY AUTOINCREMENT,sku TEXT,name TEXT NOT NULL,category TEXT NOT NULL DEFAULT 'Camiseta',gender TEXT,collection TEXT,notes TEXT,cost REAL,price REAL,photo TEXT,archived INTEGER DEFAULT 0,created_at TEXT DEFAULT CURRENT_TIMESTAMP)");
             d.execSQL("CREATE TABLE variants(id INTEGER PRIMARY KEY AUTOINCREMENT,product_id INTEGER NOT NULL,size TEXT NOT NULL,qty INTEGER DEFAULT 0,min_qty INTEGER DEFAULT 2,UNIQUE(product_id,size),FOREIGN KEY(product_id) REFERENCES products(id))");
-            d.execSQL("CREATE TABLE sales(id INTEGER PRIMARY KEY AUTOINCREMENT,created_at TEXT DEFAULT CURRENT_TIMESTAMP,payment TEXT,discount REAL DEFAULT 0,fee REAL DEFAULT 0,total REAL DEFAULT 0,cost REAL DEFAULT 0,profit REAL DEFAULT 0,notes TEXT,cancelled INTEGER DEFAULT 0)");
+            d.execSQL("CREATE TABLE sales(id INTEGER PRIMARY KEY AUTOINCREMENT,created_at TEXT DEFAULT CURRENT_TIMESTAMP,payment TEXT,discount REAL DEFAULT 0,fee REAL DEFAULT 0,total REAL DEFAULT 0,cost REAL DEFAULT 0,profit REAL DEFAULT 0,notes TEXT,cancelled INTEGER DEFAULT 0,customer_name TEXT NOT NULL DEFAULT '',surcharge REAL NOT NULL DEFAULT 0)");
             d.execSQL("CREATE TABLE sale_items(id INTEGER PRIMARY KEY AUTOINCREMENT,sale_id INTEGER,variant_id INTEGER,product_name TEXT,size TEXT,qty INTEGER,unit_price REAL,unit_cost REAL)");
             d.execSQL("CREATE TABLE movements(id INTEGER PRIMARY KEY AUTOINCREMENT,variant_id INTEGER,product_name TEXT,size TEXT,delta INTEGER,kind TEXT,notes TEXT,created_at TEXT DEFAULT CURRENT_TIMESTAMP,sale_id INTEGER)");
             d.execSQL("CREATE INDEX idx_variants_product ON variants(product_id)"); d.execSQL("CREATE INDEX idx_movements_variant ON movements(variant_id)");
         }
         @Override public void onUpgrade(SQLiteDatabase d,int a,int b) {
             if (a < 2) d.execSQL("ALTER TABLE products ADD COLUMN category TEXT NOT NULL DEFAULT 'Camiseta'");
+            if (a < 3) {
+                d.execSQL("ALTER TABLE sales ADD COLUMN customer_name TEXT NOT NULL DEFAULT ''");
+                d.execSQL("ALTER TABLE sales ADD COLUMN surcharge REAL NOT NULL DEFAULT 0");
+            }
         }
         private JSONArray rows(SQLiteDatabase db,String sql,String[] args) throws JSONException {
             JSONArray array=new JSONArray();
@@ -276,7 +280,9 @@ public class MainActivity extends Activity {
         synchronized void editSale(long id,JSONObject j) throws Exception { require(id>0,"Venda inválida");saveSale(id,j); }
         private void saveSale(long saleId,JSONObject j) throws Exception {
             JSONArray lines=j.getJSONArray("lines");require(lines.length()>0,"Adicione itens à venda");
-            double discount=num(j,"discount"),fee=num(j,"fee");require(Double.isFinite(discount)&&Double.isFinite(fee)&&discount>=0&&fee>=0,"Desconto ou taxa inválida");
+            double discount=num(j,"discount"),fee=num(j,"fee"),surcharge=num(j,"surcharge");
+            require(Double.isFinite(discount)&&Double.isFinite(fee)&&Double.isFinite(surcharge)&&discount>=0&&fee>=0&&surcharge>=0,"Desconto, acréscimo ou taxa inválida");
+            String customer=str(j,"customer_name");require(customer.length()<=120,"Nome do cliente muito longo");
             String payment=str(j,"payment");require(!payment.isEmpty(),"Selecione a forma de pagamento");
             boolean editing=saleId>0;SQLiteDatabase d=getWritableDatabase();d.beginTransaction();
             try {
@@ -302,11 +308,13 @@ public class MainActivity extends Activity {
                         gross+=qty*unitPrice;cost+=qty*unitCost;deltas.put(variantId,original-qty);
                     }
                 }
-                require(Double.isFinite(gross)&&Double.isFinite(cost)&&discount<=gross,"Desconto maior que o total ou valor inválido");
+                require(Double.isFinite(gross)&&Double.isFinite(cost)&&Double.isFinite(gross+surcharge)&&discount<=gross+0.0000001,"Desconto maior que o total ou valor inválido");
+                double total=Math.max(0,gross-discount+surcharge);
+                require(Double.isFinite(total)&&Double.isFinite(total-cost-fee),"Valor final inválido");
                 for(Map.Entry<Long,Integer> entry:deltas.entrySet()) {
                     try(Cursor c=d.rawQuery("SELECT qty FROM variants WHERE id=?",new String[]{""+entry.getKey()})) {require(c.moveToFirst(),"Variação histórica não encontrada");long balance=(long)c.getInt(0)+entry.getValue();require(balance>=0&&balance<=Integer.MAX_VALUE,"Saldo resultante inválido");}
                 }
-                ContentValues sale=new ContentValues();sale.put("payment",payment);sale.put("discount",discount);sale.put("fee",fee);sale.put("total",gross-discount);sale.put("cost",cost);sale.put("profit",gross-discount-cost-fee);sale.put("notes",str(j,"notes"));
+                ContentValues sale=new ContentValues();sale.put("payment",payment);sale.put("customer_name",customer);sale.put("discount",discount);sale.put("surcharge",surcharge);sale.put("fee",fee);sale.put("total",total);sale.put("cost",cost);sale.put("profit",total-cost-fee);sale.put("notes",str(j,"notes"));
                 if(editing&&j.has("created_at")) {String raw=str(j,"created_at");try {java.time.LocalDateTime dt=java.time.LocalDateTime.parse(raw);sale.put("created_at",dt.format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss",Locale.ROOT)));}catch(Exception e){throw new IllegalArgumentException("Data da venda inválida");}}
                 if(editing) {require(d.update("sales",sale,"id=? AND cancelled=0",new String[]{""+saleId})==1,"Venda não encontrada");d.delete("sale_items","sale_id=?",new String[]{""+saleId});}
                 else saleId=d.insertOrThrow("sales",null,sale);
@@ -337,12 +345,12 @@ public class MainActivity extends Activity {
             require(getWritableDatabase().update("products",v,"id=?",new String[]{""+id})==1,"Produto não encontrado");
         }
         synchronized JSONObject exportAll() throws JSONException {
-            SQLiteDatabase d=getReadableDatabase();JSONObject j=new JSONObject();j.put("app","felomenau-tshirts");j.put("version",2);
+            SQLiteDatabase d=getReadableDatabase();JSONObject j=new JSONObject();j.put("app","felomenau-tshirts");j.put("version",3);
             for(String table:new String[]{"products","variants","sales","sale_items","movements"})j.put(table,rows(d,"SELECT * FROM "+table,null));
             return j;
         }
         synchronized void restore(JSONObject j) throws JSONException {
-            require("felomenau-tshirts".equals(j.optString("app")) && (j.optInt("version")==1 || j.optInt("version")==2),"Backup inválido ou incompatível");
+            require("felomenau-tshirts".equals(j.optString("app")) && (j.optInt("version")==1 || j.optInt("version")==2 || j.optInt("version")==3),"Backup inválido ou incompatível");
             String[] tables={"products","variants","sales","sale_items","movements"};
             for(String table:tables) require(j.optJSONArray(table)!=null,"Falta tabela "+table);
             SQLiteDatabase d=getWritableDatabase();d.beginTransaction();
@@ -360,9 +368,9 @@ public class MainActivity extends Activity {
             } finally {d.endTransaction();}
         }
         synchronized String salesCsv() {
-            StringBuilder s=new StringBuilder("Venda;Data;Status;Pagamento;Receita;Custo;Taxa;Desconto;Lucro estimado;Observacoes\n");
+            StringBuilder s=new StringBuilder("Venda;Cliente;Data;Status;Pagamento;Receita;Custo;Taxa;Desconto;Acrescimo;Lucro estimado;Observacoes\n");
             SQLiteDatabase d=getReadableDatabase();
-            try(Cursor c=d.rawQuery("SELECT id,created_at,cancelled,payment,total,cost,fee,discount,profit,notes FROM sales ORDER BY id DESC",null)) {
+            try(Cursor c=d.rawQuery("SELECT id,customer_name,created_at,cancelled,payment,total,cost,fee,discount,surcharge,profit,notes FROM sales ORDER BY id DESC",null)) {
                 while(c.moveToNext()) {for(int i=0;i<c.getColumnCount();i++) {if(i>0)s.append(';');String val=c.isNull(i)?"":c.getString(i);s.append('"').append(val.replace("\"","\"\"")).append('"');}s.append('\n');}
             }
             return "\uFEFF"+s;

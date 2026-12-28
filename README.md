@@ -1,4 +1,4 @@
-# Felomenau Store 🎸 — Android V1.3.4
+# Felomenau Store 🎸 — Android V1.3.5
 
 Projeto Android offline para **tablets e celulares**, com banco **SQLite nativo**, WebView local e interface rock. Nenhuma API, conta, servidor, assinatura ou conexão com a internet é necessária para usar o aplicativo. O logo provisório será substituído quando a marca oficial for enviada.
 
@@ -12,9 +12,10 @@ Projeto Android offline para **tablets e celulares**, com banco **SQLite nativo*
 - **Catálogo:** busca por nome, SKU ou coleção; filtros combinados de categoria, tamanho, disponibilidade e fora de linha; ordenação A-Z, mais vendidos e menos vendidos.
 - **Compartilhamento:** selecione até 12 camisetas disponíveis no catálogo, ajuste os tamanhos divulgados, gere uma imagem JPEG individual por camiseta com foto, nome e tamanhos em estoque e envie pelo compartilhamento do Android (WhatsApp ou WhatsApp Business).
 - **Estoque:** saldo inicial e atual editáveis por variação, estoque mínimo separado, total no catálogo e na edição, entrada, retirada ou ajuste para um saldo definido. Alterações reais geram movimentações no histórico; mínimo e saldo não são confundidos.
-- **Edição completa de vendas:** abra Vendas → Editar; altere produtos, tamanhos, quantidades, preços, data, horário, desconto, taxa, pagamento e observações. A edição preserva o identificador, recalcula os totais e aplica apenas a diferença no estoque em uma transação SQLite. O custo histórico da variação já vendida é preservado; novas variações usam seu custo atual. Vendas canceladas não são editáveis.
+- **Clientes e histórico:** nome do cliente na venda e nos cartões, busca por cliente ou produto/estampa/SKU/tamanho, filtros de situação e acesso direto a Vendas pelo catálogo de cada produto. Registros antigos sem nome aparecem como Cliente não identificado. O nome é opcional e há atalho Cliente balcão.
+- **Edição completa de vendas:** abra Vendas → Editar; altere produtos, tamanhos, quantidades, preços, cliente, data, horário, desconto, acréscimo, taxa, pagamento e observações. O total final também é editável diretamente; a diferença para o subtotal vira desconto ou acréscimo. A edição preserva o identificador, recalcula os totais e aplica apenas a diferença no estoque em uma transação SQLite. O custo histórico da variação já vendida é preservado; novas variações usam seu custo atual. Vendas canceladas não são editáveis.
 - **Histórico e relatórios:** vendas com pagamento, itens, preços históricos, custo histórico e sobra; estorno de venda com devolução ao estoque; indicadores, mais vendidos e relatório por forma de pagamento.
-- **Backups:** JSON exporta produtos, fotos, variações, vendas e movimentações; restauração de backups das versões 1.0–1.3; exportação de vendas CSV.
+- **Backups:** JSON exporta produtos, fotos, variações, vendas e movimentações; restauração de backups das versões de esquema 1–3; exportação de vendas CSV.
 - **UX rock:** interface preta/grafite/laranja com sidebar em tablet, navegação inferior em celular e controles maiores para toque. Funciona totalmente offline.
 
 ## Compilar no Codemagic\n\nNo Codemagic, selecione a branch `felomenau-v1.3-apk` e o workflow `felomenau-android-debug` definido no arquivo `codemagic.yaml` na raiz do repositório. O APK de teste será disponibilizado em **Artifacts** após um build bem-sucedido.\n\n## Instalar como APK
@@ -37,10 +38,10 @@ Importe a pasta do projeto, configure Android SDK 35, Gradle 8.9/Android Gradle 
 
 ## Dados e cálculos
 
-- Banco `felomenau.db`, versão do esquema 2; migração não destrutiva da V1.2 ao acrescentar `category` com padrão `Camiseta`.
+- Banco `felomenau.db`, versão do esquema 3; migração não destrutiva da V1/V2, com categoria, nome do cliente e acréscimo adicionados sem apagar vendas ou estoques.
 - O preço de custo fica congelado em `sale_items.unit_cost` na venda; preço realmente praticado também é preservado na venda.
 - `Sobra bruta estimada = total da venda − custo histórico das unidades − taxa informada`.
-- Descontos diminuem o total recebido, taxas reduzem a sobra, mas **não** são adicionadas ao preço final.
+- Descontos diminuem o total recebido, acréscimos aumentam a receita e taxas reduzem a sobra, mas **não** são adicionadas ao preço final. O total filtrado por produto é o subtotal das respectivas linhas, antes do desconto/acréscimo da venda.
 - Impostos, frete, aluguel e despesas não cadastradas não entram no resultado. Pix e cartão não cobram o cliente automaticamente: a forma de pagamento é **apenas registrada**.
 - Vendas canceladas não entram nos rankings, e correções manuais de estoque nunca viram vendas.
 - Arquivar um produto preserva o histórico e impede vendas novas.
@@ -56,6 +57,8 @@ node tests/checkout.test.js
 node tests/stock.test.js
 node tests/share-catalog.test.js
 node tests/sale-edit.test.js
+node tests/customer-history.test.js
+python3 tests/schema-migration.test.py
 ```
 
 Os testes cobrem buscas, variações customizadas, categorias, filtros, mais/menos vendidos, itens esgotados, carrinho, revisão, saldo inicial e atualização de estoque no catálogo e nos formulários.
